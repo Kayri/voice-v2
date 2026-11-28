@@ -33,6 +33,16 @@ for f in kokoro-v1.0.onnx voices-v1.0.bin; do
     "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f"
 done
 
+# Dictation worker (Parakeet, Whisper on MLX) and its models (once, ~3 GB, Hugging Face cache).
+mkdir -p "$SUPPORT/stt"
+cp ../stt/worker.py "$SUPPORT/stt/worker.py"
+UV_PROJECT_ENVIRONMENT="$SUPPORT/stt/venv" uv sync -q --frozen --project ../stt
+"$SUPPORT/stt/venv/bin/python" -c "
+from huggingface_hub import snapshot_download
+for r in ('mlx-community/parakeet-tdt-0.6b-v2', 'mlx-community/whisper-large-v3-turbo'):
+    snapshot_download(r)
+" >/dev/null 2>&1 || echo "warning: could not fetch the dictation models (offline?)"
+
 pkill -x Voice 2>/dev/null && sleep 0.5 || true
 mkdir -p "$HOME/Applications"
 rm -rf "$DEST"

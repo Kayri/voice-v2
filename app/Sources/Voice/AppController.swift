@@ -19,7 +19,18 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var item: NSStatusItem!
     private let menu = NSMenu()
     private let key = HoldKey()
-    private let dictation = Dictation()
+    private static let engineKey = "dictationEngine"
+    private var engineChoice: EngineChoice {
+        get { EngineChoice(rawValue: UserDefaults.standard.string(forKey: Self.engineKey) ?? "") ?? .apple }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: Self.engineKey) }
+    }
+    private lazy var dictation: DictationEngine = makeEngine(engineChoice)
+
+    private func makeEngine(_ choice: EngineChoice) -> DictationEngine {
+        let engine = choice.make()
+        engine.onUpdate = { [weak self] confirmed, pending in self?.showLive(confirmed, pending) }
+        return engine
+    }
     private var phase: Phase = .starting { didSet { refresh() } }
     private var pressedAt = Date()
     private var lastResult = "Nothing dictated yet"
@@ -63,7 +74,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         key.onPress = { [weak self] in self?.keyDown() }
         key.onRelease = { [weak self] in self?.keyUp() }
         key.onCancel = { [weak self] in self?.cancel(reason: "chord") }
-        dictation.onUpdate = { [weak self] confirmed, pending in self?.showLive(confirmed, pending) }
 
         Log.write("launch")
         speaker.onChange = { [weak self] in self?.refresh() }
@@ -73,21 +83,28 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !Permission.inputMonitoring.granted { Permission.inputMonitoring.request() }
         if !Permission.accessibility.granted { Permission.accessibility.request() }
 
-        Task { @MainActor in
-            do {
-                try await dictation.prepare()
-                Log.write("model ready")
-            } catch {
-                Log.write("prepare failed: \(error)")
-                phase = .problem("Speech model: \(error)")
-                return
-            }
-            phase = .idle
-            checkPermissions()
-        }
+        loadEngine()
         // Grants made in System Settings arrive without any callback, so look again.
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             self?.checkPermissions()
+        }
+    }
+
+    private func loadEngine() {
+        phase = .starting
+        let engine = dictation
+        Task { @MainActor in
+            do {
+                try await engine.prepare()
+                Log.write("model ready engine=\(engine.name)")
+            } catch {
+                Log.write("prepare failed engine=\(engine.name): \(error)")
+                phase = .problem("\(engine.name) failed to load: \(error)")
+                return
+            }
+            guard engine === dictation else { return }
+            phase = .idle
+            checkPermissions()
         }
     }
 
@@ -151,8 +168,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         NSSound(named: "Basso")?.play()
                         Permission.accessibility.request()
                     }
-                    Log.write(String(format: "dictated chars=%d held=%.1fs latency=%.2fs pasted=%@",
-                                     text.count, held, latency, pasted ? "yes" : "no"))
+                    Log.write(String(format: "dictated engine=%@ chars=%d held=%.1fs latency=%.2fs pasted=%@",
+                                     dictation.name, text.count, held, latency, pasted ? "yes" : "no"))
                 }
             } catch {
                 lastResult = "Failed: \(error)"
@@ -181,7 +198,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else if !pending.isEmpty {
             stable = ""
         }
-        typer.sync(to: stable, allowShrink: false)
+        typer.sync(to: stable, allowShrink: false, maxRewrite: 24)
     }
 
     // MARK: speech
@@ -211,7 +228,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let missing = Permission.missing
         switch phase {
         case .starting:
-            symbol = "mic.badge.ellipsis"; status = "Loading the speech model..."
+            symbol = "mic.badge.ellipsis"; status = "Loading \(engineChoice == .apple ? "the speech model" : dictation.name)..."
         case .problem(let why):
             symbol = "mic.slash"; status = why
         case .recording:
@@ -256,7 +273,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             hush.target = self
             menu.addItem(hush)
         }
+        menu.addItem(voicesMenu())
         menu.addItem(.separator())
+        menu.addItem(engineMenu())
         let live = NSMenuItem(title: "Type as I Speak", action: #selector(toggleLive), keyEquivalent: "")
         live.target = self
         live.state = typeLive ? .on : .off
@@ -285,6 +304,65 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func grant(_ sender: NSMenuItem) {
         (sender.representedObject as? Permission)?.request()
+    }
+
+    private func voicesMenu() -> NSMenuItem {
+        let root = NSMenuItem(title: "Voices", action: nil, keyEquivalent: "")
+        let sub = NSMenu()
+        let assignments = voiceMap.assignments
+        if assignments.isEmpty {
+            sub.addItem(disabled("No project has spoken yet"))
+        }
+        for (project, voice) in assignments {
+            let entry = NSMenuItem(title: "\(project): \(VoiceMap.label(voice))", action: nil, keyEquivalent: "")
+            let choices = NSMenu()
+            for v in VoiceMap.voices {
+                let pick = NSMenuItem(title: VoiceMap.label(v), action: #selector(pickVoice(_:)), keyEquivalent: "")
+                pick.target = self
+                pick.representedObject = [project, v]
+                pick.state = v == voice ? .on : .off
+                choices.addItem(pick)
+            }
+            entry.submenu = choices
+            sub.addItem(entry)
+        }
+        root.submenu = sub
+        return root
+    }
+
+    private func engineMenu() -> NSMenuItem {
+        let root = NSMenuItem(title: "Dictation Engine: \(dictation.name)", action: nil, keyEquivalent: "")
+        let sub = NSMenu()
+        for choice in EngineChoice.allCases {
+            let pick = NSMenuItem(title: choice.title, action: #selector(pickEngine(_:)), keyEquivalent: "")
+            pick.target = self
+            pick.representedObject = choice.rawValue
+            pick.state = choice == engineChoice ? .on : .off
+            sub.addItem(pick)
+        }
+        root.submenu = sub
+        return root
+    }
+
+    @objc private func pickVoice(_ sender: NSMenuItem) {
+        guard let pair = sender.representedObject as? [String], pair.count == 2 else { return }
+        let (project, voice) = (pair[0], pair[1])
+        voiceMap.set(voice, for: project)
+        Log.write("voice project=\(project) voice=\(voice)")
+        speaker.enqueue(text: "This is \(VoiceMap.label(voice).components(separatedBy: " (").first ?? "the new voice"), for \(project).",
+                        voice: voice, project: project)
+        refresh()
+    }
+
+    @objc private func pickEngine(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let choice = EngineChoice(rawValue: raw),
+              choice != engineChoice, phase == .idle || phase == .starting || { if case .problem = phase { return true }; return false }()
+        else { return }
+        dictation.shutdown()
+        engineChoice = choice
+        dictation = makeEngine(choice)
+        Log.write("engine \(choice.rawValue)")
+        loadEngine()
     }
 
     @objc private func toggleSpeak() {

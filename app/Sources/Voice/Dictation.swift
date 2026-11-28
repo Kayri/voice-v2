@@ -9,7 +9,10 @@ import Speech
 ///
 /// The engine is one class with begin / finish / cancel. Swapping in another engine means
 /// replacing this file, nothing else.
-final class Dictation {
+final class Dictation: DictationEngine {
+    let name = "Apple"
+    func shutdown() {}
+
     struct Failure: Error, CustomStringConvertible { let description: String }
 
     private let locale = Locale(identifier: "en-US")

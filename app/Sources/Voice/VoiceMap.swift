@@ -5,6 +5,26 @@ import Foundation
 /// Edit ~/Library/Application Support/Voice/voices.json to change one by hand.
 final class VoiceMap {
     static let voices = ["af_heart", "bf_isabella", "bf_emma"]
+
+    static func label(_ voice: String) -> String {
+        switch voice {
+        case "af_heart": "Voice 1 (Heart, American)"
+        case "bf_isabella": "Voice 2 (Isabella, British)"
+        case "bf_emma": "Voice 3 (Emma, British)"
+        default: voice
+        }
+    }
+
+    /// Projects that have spoken, alphabetically, with their voice.
+    var assignments: [(project: String, voice: String)] {
+        map.sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }
+            .map { ($0.key, $0.value) }
+    }
+
+    func set(_ voice: String, for project: String) {
+        map[project] = voice
+        save()
+    }
     private var map: [String: String]
 
     init() {

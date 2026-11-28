@@ -22,9 +22,12 @@ final class Typer {
 
     /// Make the typed text equal `target`. With `allowShrink` false (while speaking), text that
     /// is only shorter, not different, is left alone: the next result usually brings it back.
-    func sync(to target: String, allowShrink: Bool) {
+    /// `maxRewrite` (while speaking) skips a revision that would erase more than that many
+    /// characters, such as a comma flipping near the start; the release corrects it once.
+    func sync(to target: String, allowShrink: Bool, maxRewrite: Int = .max) {
         let common = typed.commonPrefix(with: target).count
         let extra = typed.count - common
+        if extra > maxRewrite { return }
         if extra > 0 {
             if !allowShrink && target.count == common { return }
             backspace(extra)
