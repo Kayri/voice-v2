@@ -94,5 +94,12 @@ code, the worker's venv and the 3.8 GB of models were deleted. The code is recov
 commit 83671ce if wanted later. Dictation is Apple's built-in engine; the user dictates mostly
 with Claude Code's own /voice anyway.
 
+**A Bluetooth headset's mic is never used.** Opening it switches the headset to its call
+profile, and everything playing drops to phone quality until the mic closes. When the
+system input is Bluetooth, dictation records from the built-in mic instead; any other input
+is kept. The choice is read at each key press, and a new audio engine is made when it
+changes, so no format from the previous device stays cached. With the lid closed the
+built-in mic may be off: untested.
+
 **Memory now.** Voice.app about 27 MB, always. The Kokoro worker about 0.5 GB while
 speaking, and it quits after 3 minutes without a reply.

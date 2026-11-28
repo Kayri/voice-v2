@@ -14,7 +14,8 @@ final class Dictation {
     struct Failure: Error, CustomStringConvertible { let description: String }
 
     private let locale = Locale(identifier: "en-US")
-    private let mic = AVAudioEngine()
+    private var mic: AVAudioEngine?
+    private var micChoice: Microphone.Choice?
     private var analyzer: SpeechAnalyzer?
     private var input: AsyncStream<AnalyzerInput>.Continuation?
     private var setup: Task<Void, Error>?
@@ -60,10 +61,32 @@ final class Dictation {
         _ = try? await drain.value
     }
 
+    /// The engine for this dictation, on the microphone `Microphone.choice()` names. A new
+    /// engine when the choice changed, so nothing read from the previous device stays cached.
+    private func engine() -> AVAudioEngine {
+        let want = Microphone.choice()
+        if let mic, want == nil || want == micChoice { return mic }
+        let fresh = AVAudioEngine()
+        var said = "mic system default"
+        if let want {
+            let name = Microphone.name(want.device)
+            if let unit = fresh.inputNode.audioUnit, Microphone.select(want.device, on: unit) {
+                said = "mic \(name)" + (want.sparesHeadset ? ", sparing the Bluetooth headset" : "")
+            } else {
+                said = "mic system default, \(name) could not be selected"
+            }
+        }
+        micChoice = want
+        mic = fresh
+        Log.write(said)
+        return fresh
+    }
+
     /// Key down. Starts the mic synchronously, then sets up recognition in the background.
     func begin() throws {
         let (stream, cont) = AsyncStream<AnalyzerInput>.makeStream()
         input = cont
+        let mic = engine()
         let node = mic.inputNode
         let micFormat = node.outputFormat(forBus: 0)
         guard micFormat.sampleRate > 0 else { throw Failure(description: "no microphone input") }
@@ -157,8 +180,8 @@ final class Dictation {
     }
 
     private func stopMic() {
-        mic.inputNode.removeTap(onBus: 0)
-        mic.stop()
+        mic?.inputNode.removeTap(onBus: 0)
+        mic?.stop()
     }
 
     private func reset() {
