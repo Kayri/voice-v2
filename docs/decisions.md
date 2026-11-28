@@ -32,9 +32,13 @@ terminal is not what you are looking at. The control is a plain on/off you set y
 project names and transcript-derived numbers. Bake-off clips, references and `terms.txt` are
 git-ignored too.
 
-**First phase: the STT bake-off** (`bakeoff/`). Six engine setups, each with and without a
-vocabulary hint, scored on your own clips with a held-out test set. Choose the engine on
-evidence, then pick the Swift runtime that can host it.
+**Bake-off dropped, same day.** Accent recognition is not actually a problem: Claude Code's
+`/voice` dictation understands the user fine; it was Gemini that degraded. So no recorded
+clips, no scoring. Engine: **Apple SpeechAnalyzer (`DictationTranscriber`)**. It is built
+into macOS, needs no model download, runs in-process in Swift, accepts a vocabulary hint,
+and transcribed test clips in about 0.1 to 0.3 s. The engine sits behind one interface so
+it can be swapped (Parakeet or Whisper) if real use shows a problem. The harness that was
+built and tested is in commit `f937d28` if it is ever needed.
 
 **Not yet set up, needed for the app phase:** full Xcode (only the Command Line Tools are
 installed) and a stable code-signing identity. macOS ties microphone, Accessibility and Input

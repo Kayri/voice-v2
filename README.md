@@ -11,8 +11,7 @@ locally in `reference/` and git-ignored.
 | Path | What |
 |---|---|
 | `docs/decisions.md` | Decisions taken, with the reason for each |
-| `bakeoff/` | STT bake-off: score candidate engines on your own voice before building |
 
 ## Status
 
-Phase 1: STT bake-off. See `bakeoff/README.md`.
+Design settled; the app is next.
