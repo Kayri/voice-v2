@@ -50,3 +50,14 @@ Line Tools and SwiftPM, no Xcode needed.
 
 **`SpeechTranscriber` rather than `DictationTranscriber`.** Same engine family; on the same
 clips it punctuated sentence ends correctly where the dictation variant did not.
+
+**Live preview while speaking.** A floating panel near the bottom of the screen shows the
+words as they are recognised (confirmed words bright, the still-changing tail dimmed), so
+mistakes are seen while speaking, never by rereading. The text is still typed once, on
+release: typing live into the target app would mean deleting and retyping as recognition
+revises itself, which breaks in chat apps and terminals. Live results leave the final text
+unchanged (same output on every test clip).
+
+**Filler removal: local, narrow, on by default.** Apple's transcriber has no option for it.
+Only hesitation sounds go (um, uh, erm, hmm, with the commas they leave); words like "like"
+or "you know" stay and nothing is reworded. Menu switch: "Remove um and uh".

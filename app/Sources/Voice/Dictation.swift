@@ -19,11 +19,20 @@ final class Dictation {
     private var setup: Task<Void, Error>?
     private var collector: Task<String, Error>?
 
+    /// Live text while you speak, on the main thread: (confirmed so far, still-changing tail).
+    var onUpdate: ((String, String) -> Void)?
+
     /// SpeechTranscriber, not DictationTranscriber: measured 2026-11-28, it punctuates the
     /// end of a sentence ("Ship it." and the closing "?") where the dictation one did not,
     /// and the dictation short-form presets returned nothing at all on this Mac.
+    ///
+    /// Volatile results give the live preview. Measured on the same clips: the final text is
+    /// identical with them on or off.
     private func makeTranscriber() -> SpeechTranscriber {
-        SpeechTranscriber(locale: locale, preset: .transcription)
+        let p = SpeechTranscriber.Preset.transcription
+        return SpeechTranscriber(locale: locale, transcriptionOptions: p.transcriptionOptions,
+                                 reportingOptions: p.reportingOptions.union([.volatileResults, .fastResults]),
+                                 attributeOptions: p.attributeOptions)
     }
 
     /// Downloads the on-device model if needed and loads it once, so the first real
@@ -59,12 +68,17 @@ final class Dictation {
         guard micFormat.sampleRate > 0 else { throw Failure(description: "no microphone input") }
 
         let transcriber = makeTranscriber()
+        let update = onUpdate
         collector = Task {
-            var parts: [String] = []
-            for try await r in transcriber.results where r.isFinal {
-                parts.append(String(r.text.characters))
+            var confirmed = ""
+            for try await r in transcriber.results {
+                let text = String(r.text.characters)
+                var tail = ""
+                if r.isFinal { confirmed += text } else { tail = text }
+                let shown = confirmed
+                DispatchQueue.main.async { update?(shown, tail) }
             }
-            return parts.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+            return confirmed.trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
         // Converter is created lazily once the analyzer's preferred format is known; until

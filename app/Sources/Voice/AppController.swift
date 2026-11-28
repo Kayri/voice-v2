@@ -24,6 +24,17 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var pressedAt = Date()
     private var lastResult = "Nothing dictated yet"
     private var permissionTimer: Timer?
+    private let overlay = Overlay()
+
+    private static let fillerKey = "removeFillers"
+    private var removeFillers: Bool {
+        get { UserDefaults.standard.object(forKey: Self.fillerKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: Self.fillerKey) }
+    }
+
+    private func clean(_ text: String) -> String {
+        removeFillers ? Cleanup.fillers(text).trimmingCharacters(in: .whitespacesAndNewlines) : text
+    }
 
     // MARK: launch
 
@@ -35,6 +46,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         key.onPress = { [weak self] in self?.keyDown() }
         key.onRelease = { [weak self] in self?.keyUp() }
         key.onCancel = { [weak self] in self?.cancel(reason: "chord") }
+        dictation.onUpdate = { [weak self] confirmed, pending in self?.showLive(confirmed, pending) }
 
         Log.write("launch")
         if !Permission.microphone.granted { Permission.microphone.request() }
@@ -77,6 +89,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try dictation.begin()
             pressedAt = Date()
             phase = .recording
+            overlay.show(confirmed: "", pending: "")
         } catch {
             Log.write("begin failed: \(error)")
             lastResult = "Could not start: \(error)"
@@ -95,7 +108,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let releasedAt = Date()
         Task { @MainActor in
             do {
-                let text = try await dictation.finish()
+                let raw = try await dictation.finish()
+                overlay.hide()
+                let text = clean(raw)
                 let latency = Date().timeIntervalSince(releasedAt)
                 if text.isEmpty {
                     lastResult = "Heard nothing"
@@ -113,6 +128,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                      text.count, held, latency, pasted ? "yes" : "no"))
                 }
             } catch {
+                overlay.hide()
                 lastResult = "Failed: \(error)"
                 Log.write("finish failed: \(error)")
             }
@@ -123,10 +139,19 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func cancel(reason: String) {
         guard phase == .recording else { return }
         Log.write("cancelled \(reason)")
+        overlay.hide()
         Task { @MainActor in
             await dictation.cancel()
             phase = .idle
         }
+    }
+
+    private func showLive(_ confirmed: String, _ pending: String) {
+        guard phase == .recording || phase == .transcribing else { return }
+        guard removeFillers else { return overlay.show(confirmed: confirmed, pending: pending) }
+        let head = Cleanup.fillers(confirmed)
+        let continues = !head.isEmpty && !".!?".contains(head.last!)
+        overlay.show(confirmed: head, pending: Cleanup.fillers(pending, startsSentence: !continues))
     }
 
     // MARK: menu
@@ -172,6 +197,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         menu.addItem(.separator())
+        let fillers = NSMenuItem(title: "Remove um and uh", action: #selector(toggleFillers), keyEquivalent: "")
+        fillers.target = self
+        fillers.state = removeFillers ? .on : .off
+        menu.addItem(fillers)
         let login = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
         login.target = self
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
@@ -192,6 +221,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func grant(_ sender: NSMenuItem) {
         (sender.representedObject as? Permission)?.request()
+    }
+
+    @objc private func toggleFillers() {
+        removeFillers.toggle()
+        refresh()
     }
 
     @objc private func toggleLogin() {
