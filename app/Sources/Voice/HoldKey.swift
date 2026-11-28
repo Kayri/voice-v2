@@ -41,6 +41,8 @@ final class HoldKey {
     }
 
     private func handle(_ type: CGEventType, _ event: CGEvent) {
+        // Keystrokes Voice itself is typing are not the user pressing a chord.
+        if event.getIntegerValueField(.eventSourceUserData) == Typer.marker { return }
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }

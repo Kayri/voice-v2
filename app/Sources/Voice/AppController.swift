@@ -3,9 +3,9 @@ import ServiceManagement
 
 /// The menu bar item and the dictation state machine.
 ///
-///   idle --key down--> recording --key up--> transcribing --text--> idle
-///                          |                                 (pasted at the cursor)
-///                          +--chord or tap under 0.25 s--> idle (audio discarded)
+///   idle --key down--> recording --key up--> transcribing --final text--> idle
+///                          |  words typed live as recognised, corrected on release
+///                          +--chord or tap under 0.25 s--> idle
 ///
 /// The icon is the state, so nothing has to be remembered.
 final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -24,7 +24,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var pressedAt = Date()
     private var lastResult = "Nothing dictated yet"
     private var permissionTimer: Timer?
-    private let overlay = Overlay()
+    private let typer = Typer()
+
+    private static let liveKey = "typeLive"
+    /// Type words as they are recognised (default), or the whole text once on release.
+    private var typeLive: Bool {
+        get { UserDefaults.standard.object(forKey: Self.liveKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: Self.liveKey) }
+    }
 
     private static let fillerKey = "removeFillers"
     private var removeFillers: Bool {
@@ -89,7 +96,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try dictation.begin()
             pressedAt = Date()
             phase = .recording
-            overlay.show(confirmed: "", pending: "")
+            typer.reset()
         } catch {
             Log.write("begin failed: \(error)")
             lastResult = "Could not start: \(error)"
@@ -109,14 +116,20 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task { @MainActor in
             do {
                 let raw = try await dictation.finish()
-                overlay.hide()
                 let text = clean(raw)
                 let latency = Date().timeIntervalSince(releasedAt)
                 if text.isEmpty {
+                    if !typer.typed.isEmpty { typer.sync(to: "", allowShrink: true) }
                     lastResult = "Heard nothing"
                     Log.write(String(format: "empty held=%.1fs latency=%.2fs", held, latency))
                 } else {
-                    let pasted = Paste.insert(text)
+                    let pasted: Bool
+                    if typeLive, Permission.accessibility.granted {
+                        typer.sync(to: text, allowShrink: true)     // exact final text
+                        pasted = true
+                    } else {
+                        pasted = Paste.insert(text)
+                    }
                     lastResult = pasted ? "Typed \(text.count) characters"
                                         : "On the clipboard, press Cmd-V (Accessibility not granted)"
                     if !pasted {
@@ -128,7 +141,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                      text.count, held, latency, pasted ? "yes" : "no"))
                 }
             } catch {
-                overlay.hide()
                 lastResult = "Failed: \(error)"
                 Log.write("finish failed: \(error)")
             }
@@ -139,19 +151,23 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func cancel(reason: String) {
         guard phase == .recording else { return }
         Log.write("cancelled \(reason)")
-        overlay.hide()
         Task { @MainActor in
             await dictation.cancel()
             phase = .idle
         }
     }
 
+    /// Types the recognised words so far, minus the last one, which is still being decided.
     private func showLive(_ confirmed: String, _ pending: String) {
-        guard phase == .recording || phase == .transcribing else { return }
-        guard removeFillers else { return overlay.show(confirmed: confirmed, pending: pending) }
-        let head = Cleanup.fillers(confirmed)
-        let continues = !head.isEmpty && !".!?".contains(head.last!)
-        overlay.show(confirmed: head, pending: Cleanup.fillers(pending, startsSentence: !continues))
+        guard phase == .recording, typeLive, Permission.accessibility.granted else { return }
+        var stable = clean(confirmed + pending)
+        if !pending.trimmingCharacters(in: .whitespaces).isEmpty,
+           let cut = stable.lastIndex(where: { $0.isWhitespace }) {
+            stable = String(stable[..<cut])
+        } else if !pending.isEmpty {
+            stable = ""
+        }
+        typer.sync(to: stable, allowShrink: false)
     }
 
     // MARK: menu
@@ -197,6 +213,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         menu.addItem(.separator())
+        let live = NSMenuItem(title: "Type as I Speak", action: #selector(toggleLive), keyEquivalent: "")
+        live.target = self
+        live.state = typeLive ? .on : .off
+        menu.addItem(live)
         let fillers = NSMenuItem(title: "Remove um and uh", action: #selector(toggleFillers), keyEquivalent: "")
         fillers.target = self
         fillers.state = removeFillers ? .on : .off
@@ -221,6 +241,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func grant(_ sender: NSMenuItem) {
         (sender.representedObject as? Permission)?.request()
+    }
+
+    @objc private func toggleLive() {
+        typeLive.toggle()
+        refresh()
     }
 
     @objc private func toggleFillers() {
