@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>local.voice.app</string>
+  <key>CFBundleName</key>
+  <string>Voice</string>
+  <key>CFBundleDisplayName</key>
+  <string>Voice</string>
+  <key>CFBundleExecutable</key>
+  <string>Voice</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>0.1</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>26.0</string>
+  <key>LSUIElement</key>
+  <true/>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Voice listens only while you hold the dictation key, and transcribes on this Mac.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Voice turns your speech into text on this Mac. Audio never leaves it.</string>
+</dict>
+</plist>

@@ -11,7 +11,11 @@ locally in `reference/` and git-ignored.
 | Path | What |
 |---|---|
 | `docs/decisions.md` | Decisions taken, with the reason for each |
+| `app/` | Voice.app, the menu bar app. `app/build.sh` builds, signs, installs and launches it |
 
 ## Status
 
-Design settled; the app is next.
+Dictation works: hold right Option, speak, release. Speaking (TTS) is next.
+
+Building needs the local signing identity "Voice Local Signing" in the login keychain;
+macOS ties the app's permissions to it, so keep the same one across builds.

@@ -40,7 +40,13 @@ and transcribed test clips in about 0.1 to 0.3 s. The engine sits behind one int
 it can be swapped (Parakeet or Whisper) if real use shows a problem. The harness that was
 built and tested is in commit `f937d28` if it is ever needed.
 
-**Not yet set up, needed for the app phase:** full Xcode (only the Command Line Tools are
-installed) and a stable code-signing identity. macOS ties microphone, Accessibility and Input
-Monitoring permissions to the signature; an ad-hoc signature changes every build and macOS
-forgets the grants.
+**Dictation key: hold right Option.** A lone modifier collides least. Holding it with any
+other key cancels (it was a chord, like Option+e), and a tap under 0.25 s is ignored.
+
+**Signing: a self-signed local identity, "Voice Local Signing", in the login keychain.**
+macOS ties the Microphone, Input Monitoring and Accessibility grants to the signature; an
+ad-hoc signature changes every build and the grants would be lost. Built with the Command
+Line Tools and SwiftPM, no Xcode needed.
+
+**`SpeechTranscriber` rather than `DictationTranscriber`.** Same engine family; on the same
+clips it punctuated sentence ends correctly where the dictation variant did not.
