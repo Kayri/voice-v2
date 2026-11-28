@@ -39,6 +39,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Log.write("launch")
         if !Permission.microphone.granted { Permission.microphone.request() }
         if !Permission.inputMonitoring.granted { Permission.inputMonitoring.request() }
+        if !Permission.accessibility.granted { Permission.accessibility.request() }
 
         Task { @MainActor in
             do {
@@ -102,7 +103,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 } else {
                     let pasted = Paste.insert(text)
                     lastResult = pasted ? "Typed \(text.count) characters"
-                                        : "On the clipboard (Accessibility not granted)"
+                                        : "On the clipboard, press Cmd-V (Accessibility not granted)"
+                    if !pasted {
+                        // Never fail silently: an audible cue, and the grant prompt again.
+                        NSSound(named: "Basso")?.play()
+                        Permission.accessibility.request()
+                    }
                     Log.write(String(format: "dictated chars=%d held=%.1fs latency=%.2fs pasted=%@",
                                      text.count, held, latency, pasted ? "yes" : "no"))
                 }
