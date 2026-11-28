@@ -100,6 +100,9 @@ be spoken; if it is not, Claude Code shows a short hook error saying so.
 - **Type as I Speak** off: the text is typed once, on release.
 - **Remove um and uh** (on by default) removes hesitation sounds and the commas they leave.
   Nothing else is changed.
+- With Bluetooth headphones as the Mac's input, dictation records from the Mac's built-in
+  microphone, so the headphones keep their full sound quality while you dictate. Any other
+  input (USB, wired) is used as chosen in System Settings.
 - Live typing does not touch the clipboard. Typing on release pastes, then puts your clipboard back.
 
 **Show Log** opens `~/Library/Logs/Voice/voice.log`: one line per event, with timings and
