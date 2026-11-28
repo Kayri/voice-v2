@@ -81,3 +81,12 @@ arrival order) and a resident Kokoro worker (`tts/worker.py`, its own venv in Ap
 Support), unloaded after 10 idle minutes. First word: about 0.7 s warm, under 2 s cold.
 Worker failure falls back to macOS `say`, so a failure is heard, not silent. Holding the
 dictation key hushes speech. One switch in the menu: "Speak Claude's Replies".
+
+**Memory: nothing heavy stays loaded.** Measured 2026-11-28. Parakeet grew to an 11 GB
+footprint after a few long dictations, because MLX caches freed GPU buffers and never shrinks
+the cache by itself. Now the cache is capped at 256 MB and emptied after each dictation:
+about 1.3 GB while loaded (1.9 GB peak while transcribing), 0% CPU idle. Both workers quit
+after 3 minutes unused and start again on demand: Parakeet on the dictation key (under a
+second; audio is held meanwhile), Kokoro (about 0.5 GB) on the next reply. Voice.app itself
+is about 27 MB. Whisper was tried and not kept as the user's choice: Parakeet is better for
+them.

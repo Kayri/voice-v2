@@ -78,7 +78,17 @@ class Session:
         self.done_upto = 0           # bytes covered by the last partial
 
 
+def limit_memory():
+    """MLX keeps freed GPU buffers in a cache for reuse, and never shrinks it by itself:
+    measured 2026-11-28, Parakeet grew to an 11 GB footprint after a few long dictations,
+    re-transcribed twice a second. Cap the cache; it is emptied after each dictation too."""
+    import mlx.core as mx
+    mx.set_cache_limit(256 * 1024 * 1024)
+    return mx
+
+
 def serve(name):
+    mx = limit_memory()
     engine = (Parakeet if name == "parakeet" else Whisper)()
     engine(np.zeros(RATE // 2, dtype=np.float32))     # first pass compiles; pay it now
     s = Session()
@@ -108,7 +118,11 @@ def serve(name):
                 emit(event="error", id=sid, message=str(exc))
                 continue
             if final:
-                emit(event="final", id=sid, text=text, seconds=round(time.perf_counter() - t0, 3))
+                mx.clear_cache()
+                emit(event="final", id=sid, text=text, seconds=round(time.perf_counter() - t0, 3),
+                     active_mb=round(mx.get_active_memory() / 2**20),
+                     peak_mb=round(mx.get_peak_memory() / 2**20))
+                mx.reset_peak_memory()
             else:
                 with s.lock:
                     still = s.id == sid and not s.ending

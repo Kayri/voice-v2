@@ -3,8 +3,8 @@ import Foundation
 /// Owns the Kokoro worker and the queue of replies.
 ///
 /// Replies are read in arrival order, one at a time, never over each other. The worker is
-/// started on the first reply and kept running (model loaded once); it is stopped after ten
-/// idle minutes. If it cannot start or crashes, the reply is spoken with macOS `say` instead:
+/// started on the first reply and kept running (model loaded once); it is stopped after three
+/// idle minutes (3). If it cannot start or crashes, the reply is spoken with macOS `say` instead:
 /// the wrong voice is the alarm, never silence.
 final class Speaker {
     struct Item { let id: Int; let text: String; let voice: String; let project: String }
@@ -21,7 +21,7 @@ final class Speaker {
     private var lineBuffer = Data()
     private var idleTimer: Timer?
     private var fallback: Process?
-    private static let idleLimit: TimeInterval = 600
+    private static let idleLimit: TimeInterval = 180
 
     var pending: Int { queue.count + (current == nil ? 0 : 1) }
 
