@@ -25,11 +25,19 @@ enum Microphone {
         return Choice(device: system, sparesHeadset: false)
     }
 
-    /// Points an input unit at `device`. Call before anything reads the node's format.
-    static func select(_ device: AudioDeviceID, on unit: AudioUnit) -> Bool {
-        var id = device
-        return AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
-                                    &id, UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr
+    /// The format the device's first input stream delivers to an IOProc.
+    static func inputFormat(_ device: AudioDeviceID) -> AudioStreamBasicDescription? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams,
+                                                 mScope: kAudioObjectPropertyScopeInput,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var size = UInt32(MemoryLayout<AudioStreamID>.size)
+        var stream = AudioStreamID(0)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &stream) == noErr, stream != 0 else { return nil }
+        address.mSelector = kAudioStreamPropertyVirtualFormat
+        address.mScope = kAudioObjectPropertyScopeGlobal
+        var format = AudioStreamBasicDescription()
+        size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        return AudioObjectGetPropertyData(stream, &address, 0, nil, &size, &format) == noErr ? format : nil
     }
 
     static func name(_ device: AudioDeviceID) -> String {
@@ -92,5 +100,56 @@ enum Microphone {
                                                  mElement: kAudioObjectPropertyElementMain)
         var size = UInt32(MemoryLayout<UInt32>.size)
         return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr
+    }
+}
+
+/// Audio from one device through its own IOProc. Nothing else is opened: an audio engine's
+/// input attaches to the system input the moment it exists, which switched a Bluetooth
+/// headset to its call profile before any other device could be chosen.
+final class MicStream {
+
+    private var device = AudioDeviceID(0)
+    private var proc: AudioDeviceIOProcID?
+    private let queue = DispatchQueue(label: "voice.mic", qos: .userInteractive)
+
+    /// Starts `device` and hands each buffer to `onBuffer`, in the device's own format.
+    func start(_ device: AudioDeviceID, onBuffer: @escaping (AVAudioPCMBuffer) -> Void) throws -> AVAudioFormat {
+        stop()
+        let name = Microphone.name(device)
+        guard var description = Microphone.inputFormat(device), description.mBytesPerFrame > 0,
+              let format = AVAudioFormat(streamDescription: &description), format.sampleRate > 0
+        else { throw Dictation.Failure(description: "no input format for \(name)") }
+        let bytesPerFrame = description.mBytesPerFrame
+
+        var id: AudioDeviceIOProcID?
+        let made = AudioDeviceCreateIOProcIDWithBlock(&id, device, queue) { _, input, _, _, _ in
+            let incoming = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
+            guard let first = incoming.first, first.mDataByteSize > 0 else { return }
+            let frames = first.mDataByteSize / bytesPerFrame
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { return }
+            buffer.frameLength = frames
+            let outgoing = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
+            for i in 0..<min(incoming.count, outgoing.count) {
+                guard let from = incoming[i].mData, let to = outgoing[i].mData else { continue }
+                memcpy(to, from, Int(min(incoming[i].mDataByteSize, outgoing[i].mDataByteSize)))
+            }
+            onBuffer(buffer)
+        }
+        guard made == noErr, let id else { throw Dictation.Failure(description: "could not open \(name): \(made)") }
+        let started = AudioDeviceStart(device, id)
+        guard started == noErr else {
+            AudioDeviceDestroyIOProcID(device, id)
+            throw Dictation.Failure(description: "could not start \(name): \(started)")
+        }
+        self.device = device
+        self.proc = id
+        return format
+    }
+
+    func stop() {
+        guard let proc else { return }
+        AudioDeviceStop(device, proc)
+        AudioDeviceDestroyIOProcID(device, proc)
+        self.proc = nil
     }
 }
