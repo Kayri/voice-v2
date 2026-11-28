@@ -1,0 +1,12 @@
+# V1 material from the other laptop: reference only, holds personal paths and project names
+reference/
+
+# Bake-off: your voice, your transcripts and your term list stay on this Mac
+bakeoff/data/
+bakeoff/terms.txt
+bakeoff/apple/build/
+
+.venv/
+__pycache__/
+*.pyc
+.DS_Store

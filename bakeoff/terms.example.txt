@@ -1,0 +1,10 @@
+# Words the engines must get right: project names, tools, people, ids.
+# Copy to terms.txt (git-ignored) and replace with your own. One per line, spelled exactly
+# as you want it typed. Used two ways: scored ("terms" column) and, for +vocab engines,
+# fed to the engine as a hint.
+Claude Code
+Kokoro
+Parakeet
+Whisper
+MLX
+T-12
