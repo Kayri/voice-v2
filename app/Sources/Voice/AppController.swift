@@ -25,6 +25,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastResult = "Nothing dictated yet"
     private var permissionTimer: Timer?
     private let typer = Typer()
+    private let speaker = Speaker()
+    private let voiceMap = VoiceMap()
+    private var server: SocketServer?
+
+    private static let speakKey = "speakReplies"
+    /// The one switch for speech: on, Claude's replies are read aloud; off, nothing is.
+    private var speakReplies: Bool {
+        get { UserDefaults.standard.object(forKey: Self.speakKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: Self.speakKey) }
+    }
 
     private static let liveKey = "typeLive"
     /// Type words as they are recognised (default), or the whole text once on release.
@@ -56,6 +66,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         dictation.onUpdate = { [weak self] confirmed, pending in self?.showLive(confirmed, pending) }
 
         Log.write("launch")
+        speaker.onChange = { [weak self] in self?.refresh() }
+        let server = SocketServer(path: Paths.socket.path) { [weak self] data in self?.handle(data) }
+        do { try server.start(); self.server = server } catch { Log.write("socket failed: \(error)") }
         if !Permission.microphone.granted { Permission.microphone.request() }
         if !Permission.inputMonitoring.granted { Permission.inputMonitoring.request() }
         if !Permission.accessibility.granted { Permission.accessibility.request() }
@@ -88,6 +101,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func keyDown() {
         guard phase == .idle else { return }
+        speaker.hush()          // starting to talk means: stop talking to me
         guard Permission.microphone.granted else {
             Permission.microphone.request()
             return
@@ -170,6 +184,23 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         typer.sync(to: stable, allowShrink: false)
     }
 
+    // MARK: speech
+
+    private func handle(_ data: Data) {
+        let event = ClaudeEvent(json: data)
+        guard let text = event.text else {
+            Log.write("silent \(event.event) project=\(event.project) (\(event.reason))")
+            return
+        }
+        guard speakReplies else {
+            Log.write("silent \(event.event) project=\(event.project) (speech is off)")
+            return
+        }
+        let voice = voiceMap.voice(for: event.project)
+        Log.write("queued \(event.event) project=\(event.project) voice=\(voice) chars=\(text.count) (\(event.reason))")
+        speaker.enqueue(text: text, voice: voice, project: event.project)
+    }
+
     // MARK: menu
 
     func menuWillOpen(_ menu: NSMenu) { refresh() }
@@ -189,8 +220,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             symbol = "waveform"; status = "Transcribing..."
         case .idle where !missing.isEmpty || !key.isRunning:
             symbol = "mic.badge.xmark"; status = "Needs permission"
+        case .idle where speaker.isSpeaking:
+            symbol = "speaker.wave.2.fill"; status = "Speaking"
         case .idle:
-            symbol = "mic"; status = "Ready. Hold right Option to dictate"
+            symbol = speakReplies ? "mic" : "speaker.slash"
+            status = "Ready. Hold right Option to dictate"
         }
 
         if let button = item?.button {
@@ -211,6 +245,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 entry.representedObject = p
                 menu.addItem(entry)
             }
+        }
+        menu.addItem(.separator())
+        let speak = NSMenuItem(title: "Speak Claude's Replies", action: #selector(toggleSpeak), keyEquivalent: "")
+        speak.target = self
+        speak.state = speakReplies ? .on : .off
+        menu.addItem(speak)
+        if speaker.pending > 0 {
+            let hush = NSMenuItem(title: "Hush (\(speaker.pending) waiting)", action: #selector(hush), keyEquivalent: "")
+            hush.target = self
+            menu.addItem(hush)
         }
         menu.addItem(.separator())
         let live = NSMenuItem(title: "Type as I Speak", action: #selector(toggleLive), keyEquivalent: "")
@@ -242,6 +286,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func grant(_ sender: NSMenuItem) {
         (sender.representedObject as? Permission)?.request()
     }
+
+    @objc private func toggleSpeak() {
+        speakReplies.toggle()
+        if !speakReplies { speaker.hush() }
+        Log.write("speech \(speakReplies ? "on" : "off")")
+        refresh()
+    }
+
+    @objc private func hush() { speaker.hush() }
 
     @objc private func toggleLive() {
         typeLive.toggle()

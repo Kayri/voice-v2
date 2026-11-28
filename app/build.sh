@@ -23,6 +23,16 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 codesign --force --sign "$IDENTITY" "$APP"
 codesign --verify --strict "$APP"
 
+# Speech worker: script, its own Python environment, and the Kokoro model (once, ~350 MB).
+SUPPORT="$HOME/Library/Application Support/Voice"
+mkdir -p "$SUPPORT/tts" "$SUPPORT/models"
+cp ../tts/worker.py "$SUPPORT/tts/worker.py"
+UV_PROJECT_ENVIRONMENT="$SUPPORT/tts/venv" uv sync -q --frozen --project ../tts
+for f in kokoro-v1.0.onnx voices-v1.0.bin; do
+  [ -f "$SUPPORT/models/$f" ] || curl -sSL --fail -o "$SUPPORT/models/$f" \
+    "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f"
+done
+
 pkill -x Voice 2>/dev/null && sleep 0.5 || true
 mkdir -p "$HOME/Applications"
 rm -rf "$DEST"

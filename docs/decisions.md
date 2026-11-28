@@ -63,3 +63,21 @@ copes badly with live typing.
 **Filler removal: local, narrow, on by default.** Apple's transcriber has no option for it.
 Only hesitation sounds go (um, uh, erm, hmm, with the commas they leave); words like "like"
 or "you know" stay and nothing is reworded. Menu switch: "Remove um and uh".
+
+**Speech: Kokoro, three voices, one per project.** `af_heart`, `bf_isabella`, `bf_emma`,
+chosen by ear. A new project gets the voice fewest projects have, saved in
+`~/Library/Application Support/Voice/voices.json`, so projects can be told apart by ear.
+Project = the git repository folder, so subfolders keep the project's voice.
+
+**What speaks: the full final reply, nothing in between.** Stop's `last_assistant_message`
+is read in full, uncut, after Markdown is turned into speech (code blocks, links, hashes
+dropped; tables read row by row; paths reduced to their last name). Also: AskUserQuestion
+(question and options), the permission prompt (after ~6 s unanswered), StopFailure (the
+error). Nothing else: no notes between tool calls, no idle or subagent events.
+
+**How: hooks in `~/.claude/settings.json` run `Voice --hook`**, which hands the event to the
+running app over a Unix socket. The app keeps a queue (replies never talk over each other,
+arrival order) and a resident Kokoro worker (`tts/worker.py`, its own venv in Application
+Support), unloaded after 10 idle minutes. First word: about 0.7 s warm, under 2 s cold.
+Worker failure falls back to macOS `say`, so a failure is heard, not silent. Holding the
+dictation key hushes speech. One switch in the menu: "Speak Claude's Replies".

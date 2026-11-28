@@ -1,7 +1,17 @@
 import Cocoa
 
-// Test mode, no menu bar and no mic:  Voice --transcribe file.wav
 let args = CommandLine.arguments
+
+// Claude Code hook: forward the event JSON on stdin to the running app, then exit.
+// A non-zero exit shows as a hook error in Claude Code: if Voice is not running, you are told.
+if args.count >= 2, args[1] == "--hook" {
+    let payload = FileHandle.standardInput.readDataToEndOfFile()
+    if SocketServer.send(payload, to: Paths.socket.path) { exit(0) }
+    FileHandle.standardError.write("Voice is not running. Open ~/Applications/Voice.app\n".data(using: .utf8)!)
+    exit(1)
+}
+
+// Test mode, no menu bar and no mic:  Voice --transcribe file.wav
 if args.count >= 3, args[1] == "--transcribe" {
     let dictation = Dictation()
     Task {
