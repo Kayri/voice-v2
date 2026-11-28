@@ -9,36 +9,35 @@ silence looks exactly like broken (so every decision is visible and failures are
 calibrate on real data before going live; stream speech so the first word comes in about 2 s;
 volume is what kills an announcer (V1 spoke a median 38 times a day against a 3 to 6 target).
 
-**Architecture: one native Swift menu bar app plus a thin Claude Code plugin.** The app is
-the only process that owns audio: STT (model resident, since dictation needs it warm at key
-release), TTS, one state machine (idle, speaking, recording, transcribing, muted) and a local
-socket API. The plugin's hooks only forward events to the app; if the app is not running they
-fall back to a system notification, never silence. Why: one process means one true state,
-no pid or flag files, and dictation can hush speech trivially. Other clients (read the
-selection aloud, answer a question by voice) can use the same API later.
+**Architecture: one native Swift menu bar app, fed by thin Claude Code hooks.** The app is
+the only process that owns audio: dictation, speech, one state machine (idle, recording,
+transcribing, speaking) and a local Unix socket. The hooks only forward events to the app
+(`Voice --hook`); if the app is not running the hook exits with an error that Claude Code
+shows, never silence. A Claude Code plugin was planned for packaging the hooks; plain hooks
+in `~/.claude/settings.json` turned out simpler. Why one app: one true state, no pid or flag
+files, and dictation can hush speech trivially. Other clients (read the selection aloud,
+answer a question by voice) can use the same socket later.
 
 **When to speak: Claude Code's own events, switched on and off by you. No extra model calls,
 no presence detection.** No tokens spent on Claude Code to produce a spoken version. Signals:
-`Notification` types (`permission_prompt`, `idle_prompt`, ...), `StopFailure`, `Stop`. The
-detail is designed with TTS, after the bake-off.
+`Stop`, `StopFailure`, `PreToolUse` on `AskUserQuestion`, and the `permission_prompt`
+notification (see "What speaks" below).
 
 Presence detection (input idle time) was considered and dropped the same day: you work on
 several things at once on the laptop, so the Mac always reads as active even when the
 terminal is not what you are looking at. The control is a plain on/off you set yourself.
 
-**English only for now.** Opens English-only models (Parakeet TDT 0.6B v2) to the bake-off.
+**English only for now.** Dictation and speech are both set up for English.
 
 **V1 material stays out of the repo.** `reference/` is git-ignored: it holds a home path,
-project names and transcript-derived numbers. Bake-off clips, references and `terms.txt` are
-git-ignored too.
+project names and transcript-derived numbers.
 
-**Bake-off dropped, same day.** Accent recognition is not actually a problem: Claude Code's
-`/voice` dictation understands the user fine; it was Gemini that degraded. So no recorded
-clips, no scoring. Engine: **Apple SpeechAnalyzer (`DictationTranscriber`)**. It is built
-into macOS, needs no model download, runs in-process in Swift, accepts a vocabulary hint,
-and transcribed test clips in about 0.1 to 0.3 s. The engine sits behind one interface so
-it can be swapped (Parakeet or Whisper) if real use shows a problem. The harness that was
-built and tested is in commit `f937d28` if it is ever needed.
+**No STT bake-off.** One was planned (record clips of the user's voice, score engines on
+them) and a harness was built, then dropped the same day: accent recognition is not actually
+a problem; Claude Code's `/voice` understands the user fine, it was Gemini dictation that
+degraded. The harness is in commit `f937d28` if ever needed. Engine: **Apple
+SpeechAnalyzer**, built into macOS: no model download, runs in-process in Swift, about 0.1 to
+0.3 s per test clip.
 
 **Dictation key: hold right Option.** A lone modifier collides least. Holding it with any
 other key cancels (it was a chord, like Option+e), and a tap under 0.25 s is ignored.
@@ -49,14 +48,18 @@ ad-hoc signature changes every build and the grants would be lost. Built with th
 Line Tools and SwiftPM, no Xcode needed.
 
 **`SpeechTranscriber` rather than `DictationTranscriber`.** Same engine family; on the same
-clips it punctuated sentence ends correctly where the dictation variant did not.
+clips it punctuated sentence ends correctly where the dictation variant did not, and the
+dictation short-form presets returned nothing at all.
 
 **Words typed live, into the app you are in.** Tried first: a floating preview panel at the
 bottom of the screen, typing once on release. Dropped the same day: with a vertical screen
 and the laptop in front of it, the bottom of the screen is out of sight. Now each recognised
 word is typed as it settles (everything but the still-changing last word); if recognition
 revises an earlier word, Voice backspaces to it and retypes. On release the text is corrected
-to the exact final version. Keystrokes are posted directly, so the clipboard is untouched.
+to the exact final version. While speaking, only the last few words are corrected on
+screen; a revision further back (a comma flipping in the first sentence) waits for the
+release, and new words keep coming meanwhile. Keystrokes are posted directly, so the
+clipboard is untouched.
 "Type as I Speak" in the menu switches back to typing once on release, for any app that
 copes badly with live typing.
 
@@ -78,7 +81,7 @@ error). Nothing else: no notes between tool calls, no idle or subagent events.
 **How: hooks in `~/.claude/settings.json` run `Voice --hook`**, which hands the event to the
 running app over a Unix socket. The app keeps a queue (replies never talk over each other,
 arrival order) and a resident Kokoro worker (`tts/worker.py`, its own venv in Application
-Support), unloaded after 10 idle minutes. First word: about 0.7 s warm, under 2 s cold.
+Support), which quits after 3 idle minutes. First word: about 0.7 s warm, under 2 s cold.
 Worker failure falls back to macOS `say`, so a failure is heard, not silent. Holding the
 dictation key hushes speech. One switch in the menu: "Speak Claude's Replies".
 
