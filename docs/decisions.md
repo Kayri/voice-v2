@@ -97,9 +97,13 @@ with Claude Code's own /voice anyway.
 **A Bluetooth headset's mic is never used.** Opening it switches the headset to its call
 profile, and everything playing drops to phone quality until the mic closes. When the
 system input is Bluetooth, dictation records from the built-in mic instead; any other input
-is kept. The choice is read at each key press, and a new audio engine is made when it
-changes, so no format from the previous device stays cached. With the lid closed the
-built-in mic may be off: untested.
+is kept. The choice is read at each key press. The mic is read through the device's own
+IOProc, not AVAudioEngine: measured with Pixel Buds, the engine's input node attaches to
+the system input the moment it exists, which switched the headset to 16 kHz mono before
+any other device could be chosen, and pointing it elsewhere afterwards did not bring the
+headset back. The IOProc opens only the chosen device; the headset stayed at 44.1 kHz
+stereo while the built-in mic recorded. With the lid closed the built-in mic may be off:
+untested.
 
 **Memory now.** Voice.app about 27 MB, always. The Kokoro worker about 0.5 GB while
 speaking, and it quits after 3 minutes without a reply.
