@@ -10,7 +10,5 @@ enum Paths {
     static var socket: URL { support.appendingPathComponent("voice.sock") }
     static var python: URL { support.appendingPathComponent("tts/venv/bin/python") }
     static var worker: URL { support.appendingPathComponent("tts/worker.py") }
-    static var sttPython: URL { support.appendingPathComponent("stt/venv/bin/python") }
-    static var sttWorker: URL { support.appendingPathComponent("stt/worker.py") }
     static var voices: URL { support.appendingPathComponent("voices.json") }
 }

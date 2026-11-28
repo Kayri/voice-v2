@@ -27,7 +27,13 @@ final class Typer {
     func sync(to target: String, allowShrink: Bool, maxRewrite: Int = .max) {
         let common = typed.commonPrefix(with: target).count
         let extra = typed.count - common
-        if extra > maxRewrite { return }
+        if extra > maxRewrite {
+            // A revision far back (a comma flipping in the first sentence): leave it for the
+            // release to correct, but keep typing the new words. Words are aligned by count,
+            // so what is on screen keeps growing in step with the speech.
+            appendBeyond(target)
+            return
+        }
         if extra > 0 {
             if !allowShrink && target.count == common { return }
             backspace(extra)
@@ -35,6 +41,25 @@ final class Typer {
         let rest = String(target.dropFirst(common))
         if !rest.isEmpty { type(rest) }
         typed = String(typed.prefix(common)) + rest
+    }
+
+    /// Types the words of `target` past the number of words already on screen.
+    private func appendBeyond(_ target: String) {
+        let have = typed.split(whereSeparator: \.isWhitespace).count
+        var count = 0
+        var start: String.Index?
+        var i = target.startIndex
+        while i < target.endIndex {
+            if !target[i].isWhitespace && (i == target.startIndex || target[target.index(before: i)].isWhitespace) {
+                if count == have { start = i; break }
+                count += 1
+            }
+            i = target.index(after: i)
+        }
+        guard let start else { return }
+        let rest = (typed.last?.isWhitespace ?? true ? "" : " ") + String(target[start...])
+        type(rest)
+        typed += rest
     }
 
     private func type(_ text: String) {

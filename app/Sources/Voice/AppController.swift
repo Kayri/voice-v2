@@ -19,18 +19,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var item: NSStatusItem!
     private let menu = NSMenu()
     private let key = HoldKey()
-    private static let engineKey = "dictationEngine"
-    private var engineChoice: EngineChoice {
-        get { EngineChoice(rawValue: UserDefaults.standard.string(forKey: Self.engineKey) ?? "") ?? .apple }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: Self.engineKey) }
-    }
-    private lazy var dictation: DictationEngine = makeEngine(engineChoice)
-
-    private func makeEngine(_ choice: EngineChoice) -> DictationEngine {
-        let engine = choice.make()
-        engine.onUpdate = { [weak self] confirmed, pending in self?.showLive(confirmed, pending) }
-        return engine
-    }
+    private let dictation = Dictation()
     private var phase: Phase = .starting { didSet { refresh() } }
     private var pressedAt = Date()
     private var lastResult = "Nothing dictated yet"
@@ -76,6 +65,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         key.onCancel = { [weak self] in self?.cancel(reason: "chord") }
 
         Log.write("launch")
+        dictation.onUpdate = { [weak self] confirmed, pending in self?.showLive(confirmed, pending) }
         speaker.onChange = { [weak self] in self?.refresh() }
         let server = SocketServer(path: Paths.socket.path) { [weak self] data in self?.handle(data) }
         do { try server.start(); self.server = server } catch { Log.write("socket failed: \(error)") }
@@ -92,17 +82,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func loadEngine() {
         phase = .starting
-        let engine = dictation
         Task { @MainActor in
             do {
-                try await engine.prepare()
-                Log.write("model ready engine=\(engine.name)")
+                try await dictation.prepare()
+                Log.write("model ready")
             } catch {
-                Log.write("prepare failed engine=\(engine.name): \(error)")
-                phase = .problem("\(engine.name) failed to load: \(error)")
+                Log.write("prepare failed: \(error)")
+                phase = .problem("Speech model: \(error)")
                 return
             }
-            guard engine === dictation else { return }
             phase = .idle
             checkPermissions()
         }
@@ -168,8 +156,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         NSSound(named: "Basso")?.play()
                         Permission.accessibility.request()
                     }
-                    Log.write(String(format: "dictated engine=%@ chars=%d held=%.1fs latency=%.2fs pasted=%@",
-                                     dictation.name, text.count, held, latency, pasted ? "yes" : "no"))
+                    Log.write(String(format: "dictated chars=%d held=%.1fs latency=%.2fs pasted=%@",
+                                     text.count, held, latency, pasted ? "yes" : "no"))
                 }
             } catch {
                 lastResult = "Failed: \(error)"
@@ -228,7 +216,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let missing = Permission.missing
         switch phase {
         case .starting:
-            symbol = "mic.badge.ellipsis"; status = "Loading \(engineChoice == .apple ? "the speech model" : dictation.name)..."
+            symbol = "mic.badge.ellipsis"; status = "Loading the speech model..."
         case .problem(let why):
             symbol = "mic.slash"; status = why
         case .recording:
@@ -275,7 +263,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(voicesMenu())
         menu.addItem(.separator())
-        menu.addItem(engineMenu())
         let live = NSMenuItem(title: "Type as I Speak", action: #selector(toggleLive), keyEquivalent: "")
         live.target = self
         live.state = typeLive ? .on : .off
@@ -330,20 +317,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return root
     }
 
-    private func engineMenu() -> NSMenuItem {
-        let root = NSMenuItem(title: "Dictation Engine: \(dictation.name)", action: nil, keyEquivalent: "")
-        let sub = NSMenu()
-        for choice in EngineChoice.allCases {
-            let pick = NSMenuItem(title: choice.title, action: #selector(pickEngine(_:)), keyEquivalent: "")
-            pick.target = self
-            pick.representedObject = choice.rawValue
-            pick.state = choice == engineChoice ? .on : .off
-            sub.addItem(pick)
-        }
-        root.submenu = sub
-        return root
-    }
-
     @objc private func pickVoice(_ sender: NSMenuItem) {
         guard let pair = sender.representedObject as? [String], pair.count == 2 else { return }
         let (project, voice) = (pair[0], pair[1])
@@ -352,17 +325,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         speaker.enqueue(text: "This is \(VoiceMap.label(voice).components(separatedBy: " (").first ?? "the new voice"), for \(project).",
                         voice: voice, project: project)
         refresh()
-    }
-
-    @objc private func pickEngine(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let choice = EngineChoice(rawValue: raw),
-              choice != engineChoice, phase == .idle || phase == .starting || { if case .problem = phase { return true }; return false }()
-        else { return }
-        dictation.shutdown()
-        engineChoice = choice
-        dictation = makeEngine(choice)
-        Log.write("engine \(choice.rawValue)")
-        loadEngine()
     }
 
     @objc private func toggleSpeak() {
