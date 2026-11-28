@@ -1,21 +1,150 @@
 # Voice
 
-Local, private voice for the Mac: Claude Code speaks when it needs you, and you dictate into
-any app by holding a key. Nothing leaves the machine.
+Local voice for the Mac, built around Claude Code. Everything runs on your Mac: no audio
+and no text leave it.
 
-A new project. V1 (an announcer built on another laptop) is reference material only, kept
-locally in `reference/` and git-ignored.
+- **Claude speaks its replies.** When a Claude Code turn ends, Voice reads Claude's final
+  reply aloud, in full, with a natural local voice (Kokoro). It also speaks when Claude asks
+  you a question, when a permission request has been waiting, and when a turn fails. Each
+  project gets its own voice, so you can tell projects apart by ear.
+- **Dictate into any app.** Hold right Option, speak, release. The words are typed at the
+  cursor as you speak, in whatever app is in front. It uses Apple's on-device speech
+  recognition.
 
-## Layout
+It is one small menu bar app. The icon shows what it is doing: ready, listening, speaking.
+
+## Requirements
+
+- macOS 26 or later, on Apple silicon
+- Xcode Command Line Tools (`xcode-select --install`); full Xcode is not needed
+- [uv](https://docs.astral.sh/uv/) (`brew install uv`), for the speech worker's Python
+- Claude Code, for the spoken replies
+- About 500 MB of disk: the Kokoro model (350 MB) and its Python environment
+
+## Install
+
+```sh
+git clone <this repository> voice && cd voice/app
+
+./setup-signing.sh     # once: a local signing identity (asks for your password once)
+./build.sh             # builds, installs ~/Applications/Voice.app, starts it
+```
+
+`build.sh` also installs the speech worker and downloads the Kokoro model into
+`~/Library/Application Support/Voice/` on the first run. Run it again after any change; it
+replaces the app and restarts it.
+
+**Why the signing step:** macOS remembers the permissions below per app signature. With the
+local identity they are granted once and survive every rebuild.
+
+### Permissions
+
+On first launch macOS asks for three. If a prompt is missed, the Voice menu lists what is
+missing, with a button for each.
+
+| Permission | Used for |
+|---|---|
+| Microphone | hearing you, only while you hold the key |
+| Input Monitoring | noticing right Option being held |
+| Accessibility | typing the text into the app in front |
+
+Speech needs none of them.
+
+### Connect Claude Code
+
+Add these hooks to `~/.claude/settings.json` (merge them into an existing `"hooks"` object
+if you have one). They cover every project.
+
+```json
+"hooks": {
+  "Stop": [
+    { "hooks": [ { "type": "command", "command": "\"$HOME/Applications/Voice.app/Contents/MacOS/Voice\" --hook", "timeout": 5 } ] }
+  ],
+  "StopFailure": [
+    { "hooks": [ { "type": "command", "command": "\"$HOME/Applications/Voice.app/Contents/MacOS/Voice\" --hook", "timeout": 5 } ] }
+  ],
+  "PreToolUse": [
+    { "matcher": "AskUserQuestion",
+      "hooks": [ { "type": "command", "command": "\"$HOME/Applications/Voice.app/Contents/MacOS/Voice\" --hook", "timeout": 5 } ] }
+  ],
+  "Notification": [
+    { "matcher": "permission_prompt",
+      "hooks": [ { "type": "command", "command": "\"$HOME/Applications/Voice.app/Contents/MacOS/Voice\" --hook", "timeout": 5 } ] }
+  ]
+}
+```
+
+Then, in the Voice menu, turn on **Open at Login**. Voice has to be running for replies to
+be spoken; if it is not, Claude Code shows a short hook error saying so.
+
+## Use
+
+**Spoken replies**
+
+- **Speak Claude's Replies** in the menu turns speech on or off. That is the only switch.
+- **Hush** stops the current reply and drops any waiting. Holding the dictation key also
+  hushes.
+- **Voices** lists each project that has spoken, with its voice (1, 2 or 3). Pick another
+  one and Voice says a short sample in it. A new project gets the least used voice.
+- Only the final reply of a turn is read, never the notes Claude writes between tool calls.
+  Code blocks, links and commit hashes are skipped, tables are read row by row, and file
+  paths are shortened to their last name.
+- Replies are read one at a time, in arrival order, never over each other.
+
+**Dictation**
+
+- Hold **right Option**, speak, release. Words appear at the cursor about one word behind
+  your voice; on release the text is corrected to the final version, with punctuation.
+- Holding right Option together with another key (for example Option+E for an accent)
+  cancels dictation, so Option shortcuts still work. A quick tap does nothing.
+- **Type as I Speak** off: the text is typed once, on release.
+- **Remove um and uh** (on by default) removes hesitation sounds and the commas they leave.
+  Nothing else is changed.
+- Live typing does not touch the clipboard. Typing on release pastes, then puts your clipboard back.
+
+**Show Log** opens `~/Library/Logs/Voice/voice.log`: one line per event, with timings and
+lengths. It never contains what you said or what Claude wrote.
+
+## How it works
+
+```
+Claude Code hook ──> Voice --hook ──> Unix socket ──> Voice.app ──> Kokoro worker ──> speakers
+                     (forwards the event JSON)        queue, voice per project     (tts/worker.py)
+
+right Option ──> Voice.app: mic ──> Apple SpeechAnalyzer ──> keystrokes into the front app
+```
 
 | Path | What |
 |---|---|
-| `docs/decisions.md` | Decisions taken, with the reason for each |
-| `app/` | Voice.app, the menu bar app. `app/build.sh` builds, signs, installs and launches it |
+| `app/` | Voice.app: Swift, built with SwiftPM, no dependencies |
+| `app/build.sh` | build, sign, install, restart |
+| `app/setup-signing.sh` | one-time local signing identity |
+| `tts/worker.py` | Kokoro speech worker: Markdown to speech, sentence-streamed |
+| `docs/decisions.md` | what was decided and why, including what was tried and dropped |
 
-## Status
+Memory: the app itself uses about 27 MB. The speech worker uses about 0.5 GB while speaking
+and quits after 3 minutes without a reply. The first word of a reply comes about 0.7 s after
+Claude finishes, under 2 s after a quiet spell. If the speech worker fails, Voice speaks with
+the macOS `say` voice instead, so a failure is heard rather than silent.
 
-Dictation works: hold right Option, speak, release. Speaking (TTS) is next.
+## Troubleshooting
 
-Building needs the local signing identity "Voice Local Signing" in the login keychain;
-macOS ties the app's permissions to it, so keep the same one across builds.
+- **Claude Code shows "Voice is not running"**: open `~/Applications/Voice.app`, and turn on
+  Open at Login.
+- **Dictation hears you but types nothing**: Accessibility is not granted. The text is left
+  on the clipboard; press Cmd-V. Then grant it from the Voice menu.
+- **Nothing happens when holding right Option**: Input Monitoring is not granted.
+- **Permissions asked again after a rebuild**: the build was not signed with
+  "Voice Local Signing". Run `./setup-signing.sh`, then `./build.sh`.
+- **Test the dictation engine without a mic**:
+  `~/Applications/Voice.app/Contents/MacOS/Voice --transcribe file.wav`
+
+## Uninstall
+
+```sh
+pkill -x Voice
+rm -rf ~/Applications/Voice.app "$HOME/Library/Application Support/Voice" ~/Library/Logs/Voice
+```
+
+Remove the hooks from `~/.claude/settings.json`, and optionally the "Voice Local Signing"
+certificate in Keychain Access.
