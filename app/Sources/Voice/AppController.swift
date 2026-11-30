@@ -73,6 +73,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !Permission.inputMonitoring.granted { Permission.inputMonitoring.request() }
         if !Permission.accessibility.granted { Permission.accessibility.request() }
 
+        Microphone.guardSystemInput()
         loadEngine()
         // Grants made in System Settings arrive without any callback, so look again.
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -229,7 +230,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             symbol = "speaker.wave.2.fill"; status = "Speaking"
         case .idle:
             symbol = speakReplies ? "mic" : "speaker.slash"
-            status = "Ready. Hold right Option to dictate"
+            status = "Ready. Hold left Control to dictate"
         }
 
         if let button = item?.button {

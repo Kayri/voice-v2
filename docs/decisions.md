@@ -39,8 +39,9 @@ degraded. The harness is in commit `f937d28` if ever needed. Engine: **Apple
 SpeechAnalyzer**, built into macOS: no model download, runs in-process in Swift, about 0.1 to
 0.3 s per test clip.
 
-**Dictation key: hold right Option.** A lone modifier collides least. Holding it with any
-other key cancels (it was a chord, like Option+e), and a tap under 0.25 s is ignored.
+**Dictation key: hold left Control.** A lone modifier collides least, and the user types
+with right Option often. Holding it with any other key, a mouse button or a scroll cancels
+(it was a chord, like Control+C or Control+click), and a tap under 0.25 s is ignored.
 
 **Signing: a self-signed local identity, "Voice Local Signing", in the login keychain.**
 macOS ties the Microphone, Input Monitoring and Accessibility grants to the signature; an
@@ -95,9 +96,13 @@ commit 83671ce if wanted later. Dictation is Apple's built-in engine; the user d
 with Claude Code's own /voice anyway.
 
 **A Bluetooth headset's mic is never used.** Opening it switches the headset to its call
-profile, and everything playing drops to phone quality until the mic closes. When the
-system input is Bluetooth, dictation records from the built-in mic instead; any other input
-is kept. The choice is read at each key press. The mic is read through the device's own
+profile, and everything playing drops to phone quality until the mic closes. macOS makes a
+headset the system input the moment it connects, and Siri's listener (corespeechd) keeps
+the system input open, so the headset arrived already in its call profile. Voice therefore
+watches the system input and sets it to the built-in mic whenever it lands on a Bluetooth
+device, at launch and on every change; a headset mic chosen by hand is reverted too while
+Voice runs. Dictation records from the built-in mic in the same case; any other input is
+kept. The choice is read at each key press. The mic is read through the device's own
 IOProc, not AVAudioEngine: measured with Pixel Buds, the engine's input node attaches to
 the system input the moment it exists, which switched the headset to 16 kHz mono before
 any other device could be chosen, and pointing it elsewhere afterwards did not bring the

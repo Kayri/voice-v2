@@ -7,7 +7,7 @@ and no text leave it.
   reply aloud, in full, with a natural local voice (Kokoro). It also speaks when Claude asks
   you a question, when a permission request has been waiting, and when a turn fails. Each
   project gets its own voice, so you can tell projects apart by ear.
-- **Dictate into any app.** Hold right Option, speak, release. The words are typed at the
+- **Dictate into any app.** Hold left Control, speak, release. The words are typed at the
   cursor as you speak, in whatever app is in front. It uses Apple's on-device speech
   recognition.
 
@@ -45,7 +45,7 @@ missing, with a button for each.
 | Permission | Used for |
 |---|---|
 | Microphone | hearing you, only while you hold the key |
-| Input Monitoring | noticing right Option being held |
+| Input Monitoring | noticing left Control being held |
 | Accessibility | typing the text into the app in front |
 
 Speech needs none of them.
@@ -93,16 +93,19 @@ be spoken; if it is not, Claude Code shows a short hook error saying so.
 
 **Dictation**
 
-- Hold **right Option**, speak, release. Words appear at the cursor about one word behind
+- Hold **left Control**, speak, release. Words appear at the cursor about one word behind
   your voice; on release the text is corrected to the final version, with punctuation.
-- Holding right Option together with another key (for example Option+E for an accent)
-  cancels dictation, so Option shortcuts still work. A quick tap does nothing.
+- Holding left Control together with another key or a click (for example Control+C in a
+  terminal, or Control+click) cancels dictation, so Control shortcuts still work. A quick
+  tap does nothing.
 - **Type as I Speak** off: the text is typed once, on release.
 - **Remove um and uh** (on by default) removes hesitation sounds and the commas they leave.
   Nothing else is changed.
-- With Bluetooth headphones as the Mac's input, dictation records from the Mac's built-in
-  microphone, so the headphones keep their full sound quality while you dictate. Any other
-  input (USB, wired) is used as chosen in System Settings.
+- Bluetooth headphones keep their full sound quality. When they connect, macOS makes them
+  the Mac's input and anything listening (Siri, a browser tab) opens their mic, which drops
+  them to phone quality. While Voice runs, it sets the Mac's input back to the built-in
+  microphone whenever it lands on Bluetooth headphones, and dictation records from the
+  built-in microphone. Any other input (USB, wired) is used as chosen in System Settings.
 - Live typing does not touch the clipboard. Typing on release pastes, then puts your clipboard back.
 
 **Show Log** opens `~/Library/Logs/Voice/voice.log`: one line per event, with timings and
@@ -114,7 +117,7 @@ lengths. It never contains what you said or what Claude wrote.
 Claude Code hook ──> Voice --hook ──> Unix socket ──> Voice.app ──> Kokoro worker ──> speakers
                      (forwards the event JSON)        queue, voice per project     (tts/worker.py)
 
-right Option ──> Voice.app: mic ──> Apple SpeechAnalyzer ──> keystrokes into the front app
+left Control ──> Voice.app: mic ──> Apple SpeechAnalyzer ──> keystrokes into the front app
 ```
 
 | Path | What |
@@ -136,7 +139,7 @@ the macOS `say` voice instead, so a failure is heard rather than silent.
   Open at Login.
 - **Dictation hears you but types nothing**: Accessibility is not granted. The text is left
   on the clipboard; press Cmd-V. Then grant it from the Voice menu.
-- **Nothing happens when holding right Option**: Input Monitoring is not granted.
+- **Nothing happens when holding left Control**: Input Monitoring is not granted.
 - **Permissions asked again after a rebuild**: the build was not signed with
   "Voice Local Signing". Run `./setup-signing.sh`, then `./build.sh`.
 - **Test the dictation engine without a mic**:

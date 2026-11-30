@@ -4,9 +4,9 @@ import Cocoa
 /// recognition that revises itself: `sync(to:)` backspaces to the first character that differs
 /// and types the rest. Clipboard untouched.
 ///
-/// The dictation key (right Option) is still physically held while this types, so every event
-/// is posted from a private event source with its modifier flags cleared; otherwise Option
-/// would turn letters into symbols and Delete into delete-word.
+/// The dictation key (left Control) is still physically held while this types, so every event
+/// is posted from a private event source with its modifier flags cleared; otherwise Control
+/// would turn letters into shortcuts.
 ///
 /// Every event carries `marker`, so HoldKey can tell our own keystrokes from the user's and
 /// does not mistake them for a chord.

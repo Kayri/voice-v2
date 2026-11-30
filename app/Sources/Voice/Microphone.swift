@@ -8,7 +8,35 @@ import CoreAudio
 /// mic closes. So when the system input is a Bluetooth device, dictation records from the
 /// Mac's built-in microphone and the headset keeps its listening profile. Any other input
 /// (built-in, USB, wired) is used as chosen in System Settings.
+///
+/// Dictation alone is not enough: macOS makes a headset the system input the moment it
+/// connects, and anything listening to the system input (Siri's listener, a browser tab)
+/// opens its mic at once. So `guardSystemInput` moves the system input to the built-in mic
+/// whenever it lands on a Bluetooth device.
 enum Microphone {
+
+    /// Moves the system input off a Bluetooth headset now and every time it changes.
+    static func guardSystemInput() {
+        moveInputOffHeadset()
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { _, _ in
+            moveInputOffHeadset()
+        }
+    }
+
+    private static func moveInputOffHeadset() {
+        guard let system = defaultInput(), isBluetooth(system), var builtIn = builtInMic() else { return }
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        let status = AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil,
+                                                UInt32(MemoryLayout<AudioDeviceID>.size), &builtIn)
+        Log.write(status == noErr
+                  ? "system input moved from \(name(system)) to \(name(builtIn)), sparing the Bluetooth headset"
+                  : "could not move system input off \(name(system)): \(status)")
+    }
 
     struct Choice: Equatable {
         let device: AudioDeviceID
@@ -19,7 +47,7 @@ enum Microphone {
     /// The device for the next dictation, or nil when Core Audio cannot be read.
     static func choice() -> Choice? {
         guard let system = defaultInput() else { return nil }
-        if isBluetooth(system), let builtIn = devices().first(where: { isBuiltIn($0) && hasInput($0) }) {
+        if isBluetooth(system), let builtIn = builtInMic() {
             return Choice(device: builtIn, sparesHeadset: true)
         }
         return Choice(device: system, sparesHeadset: false)
@@ -57,6 +85,10 @@ enum Microphone {
         var id = AudioDeviceID(0)
         return read(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice, &id) && id != 0
             ? id : nil
+    }
+
+    private static func builtInMic() -> AudioDeviceID? {
+        devices().first(where: { isBuiltIn($0) && hasInput($0) })
     }
 
     private static func devices() -> [AudioDeviceID] {

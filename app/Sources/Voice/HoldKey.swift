@@ -1,10 +1,11 @@
 import Cocoa
 
-/// Watches one modifier held on its own (right Option) anywhere on the Mac.
+/// Watches one modifier held on its own (left Control) anywhere on the Mac.
 ///
-/// A lone modifier collides least: apps bind Option+key, not Option alone. If any other key
-/// or modifier is pressed while it is held, the hold was a chord (Option+e for an accent,
-/// Option+Shift...), so the dictation is cancelled rather than finished.
+/// A lone modifier collides least: apps bind Control+key, not Control alone. If any other
+/// key, modifier or mouse button is pressed while it is held, the hold was a chord (Control+C
+/// in a terminal, Control+click for a menu, Control+scroll to zoom), so the dictation is
+/// cancelled rather than finished.
 ///
 /// Listen-only event tap: it observes, never blocks or changes events. Needs Input Monitoring.
 final class HoldKey {
@@ -12,8 +13,8 @@ final class HoldKey {
     var onRelease: () -> Void = {}
     var onCancel: () -> Void = {}
 
-    private static let rightOptionKeyCode: Int64 = 61
-    private static let rightOptionFlag: UInt64 = 0x40     // NX_DEVICERALTKEYMASK
+    private static let leftControlKeyCode: Int64 = 59
+    private static let leftControlFlag: UInt64 = 0x01     // NX_DEVICELCTLKEYMASK
 
     private var tap: CFMachPort?
     private var held = false
@@ -24,7 +25,8 @@ final class HoldKey {
     /// False when Input Monitoring is not granted yet.
     func start() -> Bool {
         if tap != nil { return true }
-        let mask = (1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue)
+        let chords: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+        let mask = chords.reduce(1 << CGEventType.flagsChanged.rawValue) { $0 | (1 << $1.rawValue) }
         let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
             eventsOfInterest: CGEventMask(mask),
@@ -46,11 +48,11 @@ final class HoldKey {
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
-        case .keyDown:
+        case .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel:
             chord()
         case .flagsChanged:
-            if event.getIntegerValueField(.keyboardEventKeycode) == Self.rightOptionKeyCode {
-                let down = event.flags.rawValue & Self.rightOptionFlag != 0
+            if event.getIntegerValueField(.keyboardEventKeycode) == Self.leftControlKeyCode {
+                let down = event.flags.rawValue & Self.leftControlFlag != 0
                 if down && !held {
                     held = true
                     chorded = false
