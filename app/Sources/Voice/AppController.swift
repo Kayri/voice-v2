@@ -194,6 +194,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func handle(_ data: Data) {
         let event = ClaudeEvent(json: data)
+        guard !event.scripted else {
+            Log.write("silent \(event.event) project=\(event.project) (scripted run)")
+            return
+        }
+        let voice = voiceMap.heard(event.project)
         guard let text = event.text else {
             Log.write("silent \(event.event) project=\(event.project) (\(event.reason))")
             return
@@ -202,7 +207,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Log.write("silent \(event.event) project=\(event.project) (speech is off)")
             return
         }
-        let voice = voiceMap.voice(for: event.project)
         guard voice != VoiceMap.silent else {
             Log.write("silent \(event.event) project=\(event.project) (project is silent)")
             return
@@ -301,11 +305,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func voicesMenu() -> NSMenuItem {
         let root = NSMenuItem(title: "Voices", action: nil, keyEquivalent: "")
         let sub = NSMenu()
-        let assignments = voiceMap.assignments
-        let speaking = assignments.filter { $0.voice != VoiceMap.silent }
-        let silent = assignments.filter { $0.voice == VoiceMap.silent }
+        let recent = voiceMap.recent
+        let speaking = recent.filter { $0.voice != VoiceMap.silent }
+        let silent = recent.filter { $0.voice == VoiceMap.silent }
         if speaking.isEmpty {
-            sub.addItem(disabled("No project is speaking"))
+            sub.addItem(disabled("No project heard from in \(Int(VoiceMap.window / 60)) minutes"))
         }
         for (project, voice) in speaking {
             sub.addItem(projectItem(project, voice, title: "\(project): \(VoiceMap.label(voice))"))

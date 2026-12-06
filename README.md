@@ -84,8 +84,10 @@ be spoken; if it is not, Claude Code shows a short hook error saying so.
 - **Speak Claude's Replies** in the menu turns speech on or off. That is the only switch.
 - **Hush** stops the current reply and drops any waiting. Holding the dictation key also
   hushes.
-- **Voices** lists each project that has spoken, with its voice (1, 2 or 3). Pick another
-  one and Voice says a short sample in it. A new project gets the least used voice.
+- **Voices** lists each project heard from in the last 30 minutes, with its voice (1, 2 or
+  3). Pick another one and Voice says a short sample in it. A project keeps its voice after
+  it leaves the list. A new project gets the voice fewest recent projects use, so sessions
+  open side by side sound different.
 - A project is the git repository the Claude Code session started in. A session that moves
   into another folder keeps its project's voice.
 - **Silent**, at the bottom of a project's voice choices, keeps that project quiet. Silent
@@ -95,6 +97,7 @@ be spoken; if it is not, Claude Code shows a short hook error saying so.
   Code blocks, links and commit hashes are skipped, tables are read row by row, and file
   paths are shortened to their last name.
 - Replies are read one at a time, in arrival order, never over each other.
+- Scripted runs (`claude -p`) never speak and never appear under Voices.
 
 **Dictation**
 

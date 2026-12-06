@@ -69,8 +69,15 @@ Only hesitation sounds go (um, uh, erm, hmm, with the commas they leave); words 
 or "you know" stay and nothing is reworded. Menu switch: "Remove um and uh".
 
 **Speech: Kokoro, three voices, one per project.** `af_heart`, `bf_isabella`, `bf_emma`,
-chosen by ear. A new project gets the voice fewest projects have, saved in
-`~/Library/Application Support/Voice/voices.json`, so projects can be told apart by ear.
+chosen by ear. Each project's voice is saved in
+`~/Library/Application Support/Voice/voices.json`, so projects can be told apart by ear. A new
+project gets the voice fewest recent projects use (heard from in the last 30 minutes), so
+sessions open side by side sound different; ties go to the voice fewest saved projects have.
+The Voices menu lists recent projects only, by the clock: a voice is changed right after it is
+heard, so what spoke recently is what the list needs. 30 minutes because about 94% of the gaps between two replies of one
+project in the log are shorter (824 gaps, Nov 28 to Dec 6): a working session stays listed, a
+closed one leaves. The clock is kept in memory, so after a relaunch the list fills again as
+projects speak.
 Project = the git repository of the folder the session started in, read from the first `cwd` in
 the session's transcript. The hook's own `cwd` follows Claude when it changes directory, so a
 session keeps its project's voice wherever its turns end. A project can be set to Silent in the
@@ -80,7 +87,10 @@ Voices menu: it never speaks, and it is listed apart under Silent Projects.
 is read in full, uncut, after Markdown is turned into speech (code blocks, links, hashes
 dropped; tables read row by row; paths reduced to their last name). Also: AskUserQuestion
 (question and options), the permission prompt (after ~6 s unanswered), StopFailure (the
-error). Nothing else: no notes between tool calls, no idle or subagent events.
+error). Nothing else: no notes between tool calls, no idle or subagent events. Scripted runs
+(`claude -p`, entrypoint `sdk-cli` on the transcript's first line) never speak and never join
+the Voices list: they fire the same global hooks as a terminal session, and nobody is listening
+to them.
 
 **How: hooks in `~/.claude/settings.json` run `Voice --hook`**, which hands the event to the
 running app over a Unix socket. The app keeps a queue (replies never talk over each other,

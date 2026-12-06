@@ -7,17 +7,21 @@ import Foundation
 ///   PreToolUse AskUserQuestion   the question and its options
 ///   Notification permission      the permission request, after it has waited ~6 s unanswered
 ///   StopFailure                  that the turn ended on an error, and which one
+/// A scripted run (`claude -p`) never speaks: nobody is sitting in it.
 struct ClaudeEvent {
     let event: String
     let project: String
     let text: String?          // nil = silent
     let reason: String         // why it speaks or not, for the log
+    /// A scripted run (`claude -p`, the Agent SDK) rather than a session someone works in.
+    let scripted: Bool
 
     init(json data: Data) {
         let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         event = obj["hook_event_name"] as? String ?? "?"
-        let start = ClaudeEvent.startFolder(transcript: obj["transcript_path"] as? String)
-        project = ClaudeEvent.projectName(cwd: start ?? obj["cwd"] as? String)
+        let start = ClaudeEvent.sessionStart(transcript: obj["transcript_path"] as? String)
+        project = ClaudeEvent.projectName(cwd: start?.cwd ?? obj["cwd"] as? String)
+        scripted = start?.entrypoint?.hasPrefix("sdk-") ?? false
 
         switch event {
         case "Stop":
@@ -62,16 +66,17 @@ struct ClaudeEvent {
         }
     }
 
-    /// The folder the session started in: the first `cwd` in its transcript. The hook's own `cwd`
-    /// is wherever Claude is when the turn ends, which moves when Claude changes directory.
-    static func startFolder(transcript path: String?) -> String? {
+    /// The first transcript line that names a folder: the folder the session started in, and how
+    /// it was started (`cli` for a terminal session, `sdk-cli` for `claude -p`). The hook's own
+    /// `cwd` is wherever Claude is when the turn ends, which moves when Claude changes directory.
+    static func sessionStart(transcript path: String?) -> (cwd: String, entrypoint: String?)? {
         guard let path, let file = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? file.close() }
         guard let head = try? file.read(upToCount: 256 * 1024) else { return nil }
         for line in head.split(separator: UInt8(ascii: "\n")) {
             if let obj = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
                let cwd = obj["cwd"] as? String, !cwd.isEmpty {
-                return cwd
+                return (cwd, obj["entrypoint"] as? String)
             }
         }
         return nil
