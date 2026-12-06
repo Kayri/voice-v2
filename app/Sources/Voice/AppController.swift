@@ -203,6 +203,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         let voice = voiceMap.voice(for: event.project)
+        guard voice != VoiceMap.silent else {
+            Log.write("silent \(event.event) project=\(event.project) (project is silent)")
+            return
+        }
         Log.write("queued \(event.event) project=\(event.project) voice=\(voice) chars=\(text.count) (\(event.reason))")
         speaker.enqueue(text: text, voice: voice, project: event.project)
     }
@@ -298,24 +302,42 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let root = NSMenuItem(title: "Voices", action: nil, keyEquivalent: "")
         let sub = NSMenu()
         let assignments = voiceMap.assignments
-        if assignments.isEmpty {
-            sub.addItem(disabled("No project has spoken yet"))
+        let speaking = assignments.filter { $0.voice != VoiceMap.silent }
+        let silent = assignments.filter { $0.voice == VoiceMap.silent }
+        if speaking.isEmpty {
+            sub.addItem(disabled("No project is speaking"))
         }
-        for (project, voice) in assignments {
-            let entry = NSMenuItem(title: "\(project): \(VoiceMap.label(voice))", action: nil, keyEquivalent: "")
-            let choices = NSMenu()
-            for v in VoiceMap.voices {
-                let pick = NSMenuItem(title: VoiceMap.label(v), action: #selector(pickVoice(_:)), keyEquivalent: "")
-                pick.target = self
-                pick.representedObject = [project, v]
-                pick.state = v == voice ? .on : .off
-                choices.addItem(pick)
+        for (project, voice) in speaking {
+            sub.addItem(projectItem(project, voice, title: "\(project): \(VoiceMap.label(voice))"))
+        }
+        if !silent.isEmpty {
+            sub.addItem(.separator())
+            let group = NSMenuItem(title: "Silent Projects (\(silent.count))", action: nil, keyEquivalent: "")
+            let list = NSMenu()
+            for (project, voice) in silent {
+                list.addItem(projectItem(project, voice, title: project))
             }
-            entry.submenu = choices
-            sub.addItem(entry)
+            group.submenu = list
+            sub.addItem(group)
         }
         root.submenu = sub
         return root
+    }
+
+    /// A project with its choices: the three voices, then Silent.
+    private func projectItem(_ project: String, _ voice: String, title: String) -> NSMenuItem {
+        let entry = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        let choices = NSMenu()
+        for v in VoiceMap.voices + [VoiceMap.silent] {
+            if v == VoiceMap.silent { choices.addItem(.separator()) }
+            let pick = NSMenuItem(title: VoiceMap.label(v), action: #selector(pickVoice(_:)), keyEquivalent: "")
+            pick.target = self
+            pick.representedObject = [project, v]
+            pick.state = v == voice ? .on : .off
+            choices.addItem(pick)
+        }
+        entry.submenu = choices
+        return entry
     }
 
     @objc private func pickVoice(_ sender: NSMenuItem) {
@@ -323,6 +345,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let (project, voice) = (pair[0], pair[1])
         voiceMap.set(voice, for: project)
         Log.write("voice project=\(project) voice=\(voice)")
+        guard voice != VoiceMap.silent else { refresh(); return }
         speaker.enqueue(text: "This is \(VoiceMap.label(voice).components(separatedBy: " (").first ?? "the new voice"), for \(project).",
                         voice: voice, project: project)
         refresh()

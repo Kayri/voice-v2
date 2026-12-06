@@ -1,16 +1,19 @@
 import Foundation
 
 /// One voice per project, so you can tell projects apart by ear. A new project gets the voice
-/// fewest projects have; the choice is saved, so a project keeps its voice.
+/// fewest projects have; the choice is saved, so a project keeps its voice. A project set to
+/// `silent` never speaks.
 /// Edit ~/Library/Application Support/Voice/voices.json to change one by hand.
 final class VoiceMap {
     static let voices = ["af_heart", "bf_isabella", "bf_emma"]
+    static let silent = "silent"
 
     static func label(_ voice: String) -> String {
         switch voice {
         case "af_heart": "Voice 1 (Heart, American)"
         case "bf_isabella": "Voice 2 (Isabella, British)"
         case "bf_emma": "Voice 3 (Emma, British)"
+        case silent: "Silent"
         default: voice
         }
     }

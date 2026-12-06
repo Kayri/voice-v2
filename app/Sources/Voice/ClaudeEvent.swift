@@ -16,7 +16,8 @@ struct ClaudeEvent {
     init(json data: Data) {
         let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         event = obj["hook_event_name"] as? String ?? "?"
-        project = ClaudeEvent.projectName(cwd: obj["cwd"] as? String)
+        let start = ClaudeEvent.startFolder(transcript: obj["transcript_path"] as? String)
+        project = ClaudeEvent.projectName(cwd: start ?? obj["cwd"] as? String)
 
         switch event {
         case "Stop":
@@ -59,6 +60,21 @@ struct ClaudeEvent {
         default:
             text = nil; reason = "not spoken"
         }
+    }
+
+    /// The folder the session started in: the first `cwd` in its transcript. The hook's own `cwd`
+    /// is wherever Claude is when the turn ends, which moves when Claude changes directory.
+    static func startFolder(transcript path: String?) -> String? {
+        guard let path, let file = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? file.close() }
+        guard let head = try? file.read(upToCount: 256 * 1024) else { return nil }
+        for line in head.split(separator: UInt8(ascii: "\n")) {
+            if let obj = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
+               let cwd = obj["cwd"] as? String, !cwd.isEmpty {
+                return cwd
+            }
+        }
+        return nil
     }
 
     /// The git repository's folder name if there is one, else the folder itself. Subfolders

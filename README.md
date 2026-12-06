@@ -86,6 +86,11 @@ be spoken; if it is not, Claude Code shows a short hook error saying so.
   hushes.
 - **Voices** lists each project that has spoken, with its voice (1, 2 or 3). Pick another
   one and Voice says a short sample in it. A new project gets the least used voice.
+- A project is the git repository the Claude Code session started in. A session that moves
+  into another folder keeps its project's voice.
+- **Silent**, at the bottom of a project's voice choices, keeps that project quiet. Silent
+  projects move under **Silent Projects** at the end of the Voices list; pick a voice there
+  to bring one back.
 - Only the final reply of a turn is read, never the notes Claude writes between tool calls.
   Code blocks, links and commit hashes are skipped, tables are read row by row, and file
   paths are shortened to their last name.

@@ -71,7 +71,10 @@ or "you know" stay and nothing is reworded. Menu switch: "Remove um and uh".
 **Speech: Kokoro, three voices, one per project.** `af_heart`, `bf_isabella`, `bf_emma`,
 chosen by ear. A new project gets the voice fewest projects have, saved in
 `~/Library/Application Support/Voice/voices.json`, so projects can be told apart by ear.
-Project = the git repository folder, so subfolders keep the project's voice.
+Project = the git repository of the folder the session started in, read from the first `cwd` in
+the session's transcript. The hook's own `cwd` follows Claude when it changes directory, so a
+session keeps its project's voice wherever its turns end. A project can be set to Silent in the
+Voices menu: it never speaks, and it is listed apart under Silent Projects.
 
 **What speaks: the full final reply, nothing in between.** Stop's `last_assistant_message`
 is read in full, uncut, after Markdown is turned into speech (code blocks, links, hashes
